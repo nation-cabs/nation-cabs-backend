@@ -147,6 +147,37 @@ class User {
     return this.findUserById(id);
 }
 
+// Save password reset token
+static async savePasswordResetToken(email, tokenHash, expiresAt) {
+
+    const [result] = await pool.execute(
+        `UPDATE users
+         SET reset_token_hash = ?,
+             reset_token_expires = ?
+         WHERE email = ?`,
+        [tokenHash, expiresAt, email]
+    );
+
+    return result.affectedRows > 0;
+}
+
+
+// Reset password and invalidate token
+static async resetPassword(tokenHash, hashedPassword) {
+
+    const [result] = await pool.execute(
+        `UPDATE users
+         SET password = ?,
+             reset_token_hash = NULL,
+             reset_token_expires = NULL
+         WHERE reset_token_hash = ?
+         AND reset_token_expires > NOW()`,
+        [hashedPassword, tokenHash]
+    );
+
+    return result.affectedRows > 0;
+}
+
 }
 
 export default User;
