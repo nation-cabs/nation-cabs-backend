@@ -3,6 +3,7 @@ import {signup, login} from '../controllers/authController.js';
 import authMiddleware from "../middleware/authMiddleware.js";
 import { sendVerificationEmail } from "../services/emailService.js";
 import { verifyEmail } from '../controllers/verifyEmail.js';
+import {forgotPassword, resetPassword} from "../controllers/passwordResetController.js";
 
 
 const router = express.Router();
@@ -10,6 +11,8 @@ const router = express.Router();
 router.post("/signup", signup);
 
 router.post("/login", login);
+router.post("/forgot-password", forgotPassword);
+router.post("/reset-password/:token", resetPassword);
 router.get("/test-email", async (req, res) => {
     try {
         await sendVerificationEmail(
@@ -40,3 +43,4 @@ router.get("/verify-email", verifyEmail);
 
 
 export default router;
+
