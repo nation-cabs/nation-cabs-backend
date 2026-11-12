@@ -3,45 +3,64 @@ import { randomUUID } from "crypto";
 
 class Booking {
 
-    static async createBooking({
-        customer_id,
-        pickup_location,
-        dropoff_location,
-        pickup_datetime,
-        passengers,
-        vehicle_type,
-        special_instructions
-    }) {
+   
+static async createBooking({
+    customer_id,
+    pickup_location,
+    dropoff_location,
+    pickup_datetime,
+    passengers,
+    vehicle_type,
+    special_instructions,
+    distance_km,
+    base_fee,
+    per_km_rate,
+    trip_subtotal,
+    booking_fee,
+    total_fare
+}) {
 
-        const id = randomUUID();
+    const id = randomUUID();
 
-        await pool.execute(
-            `INSERT INTO bookings
-            (
-                id,
-                customer_id,
-                pickup_location,
-                dropoff_location,
-                pickup_datetime,
-                passengers,
-                vehicle_type,
-                special_instructions
-            )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-            [
-                id,
-                customer_id,
-                pickup_location,
-                dropoff_location,
-                pickup_datetime,
-                passengers || 1,
-                vehicle_type || "Sedan",
-                special_instructions || null
-            ]
-        );
+    await pool.execute(
+        `INSERT INTO bookings
+        (
+            id,
+            customer_id,
+            pickup_location,
+            dropoff_location,
+            pickup_datetime,
+            passengers,
+            vehicle_type,
+            special_instructions,
+            distance_km,
+            base_fee,
+            per_km_rate,
+            trip_subtotal,
+            booking_fee,
+            total_fare
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+            id,
+            customer_id,
+            pickup_location,
+            dropoff_location,
+            pickup_datetime,
+            passengers || 1,
+            vehicle_type || "Sedan",
+            special_instructions || null,
+            distance_km,
+            base_fee,
+            per_km_rate,
+            trip_subtotal,
+            booking_fee,
+            total_fare
+        ]
+    );
 
-        return this.getBookingById(id);
-    }
+    return this.getBookingById(id);
+}
 
     
 
@@ -59,18 +78,53 @@ class Booking {
     }
 
 
-    static async getBookingByCustomerId(customer_id) {
+  
+static async getBookingByCustomerId(customer_id) {
+    const [rows] = await pool.execute(
+        `SELECT
+            b.id,
+            b.customer_id,
+            b.driver_id,
 
-        const [rows] = await pool.execute(
-            `SELECT *
-             FROM bookings
-             WHERE customer_id = ?
-             ORDER BY pickup_datetime ASC`,
-            [customer_id]
-        );
+            b.pickup_location,
+            b.dropoff_location,
+            b.pickup_datetime,
+            b.passengers,
 
-        return rows;
-    }
+            b.vehicle_type,
+            b.booking_status,
+
+            b.distance_km,
+            b.base_fee,
+            b.per_km_rate,
+            b.trip_subtotal,
+            b.booking_fee,
+            b.total_fare,
+
+            b.special_instructions,
+            b.created_at,
+            b.updated_at,
+
+            d.first_name AS driver_first_name,
+            d.last_name AS driver_last_name,
+            d.phone AS driver_phone,
+            d.vehicle_type AS driver_vehicle_type,
+            d.registration_number AS driver_registration_number
+
+         FROM bookings b
+
+         LEFT JOIN drivers d
+            ON b.driver_id = d.id
+
+         WHERE b.customer_id = ?
+
+         ORDER BY b.pickup_datetime ASC`,
+        [customer_id]
+    );
+
+    return rows;
+}
+
 
 
     static async updateBooking(id, updatedBooking) {
@@ -138,20 +192,27 @@ class Booking {
     }
 
 
-    static async assignDriver(id, driver_id) {
+   
 
-        await pool.execute(
-            `UPDATE bookings
-             SET
-                driver_id = ?,
-                booking_status = 'Driver Assigned',
-                updated_at = CURRENT_TIMESTAMP
-             WHERE id = ?`,
-            [driver_id, id]
-        );
+static async assignDriver(bookingId, driverId) {
+  const [result] = await pool.execute(
+    `UPDATE bookings
+     SET driver_id = ?,
+         booking_status = 'Driver Assigned',
+         updated_at = CURRENT_TIMESTAMP
+     WHERE id = ?
+       AND LOWER(TRIM(booking_status)) = 'confirmed'`,
+    [driverId, bookingId]
+  );
 
-        return this.getBookingById(id);
-    }
+  if (result.affectedRows === 0) {
+    return null;
+  }
+
+  return this.getBookingById(bookingId);
+}
+
+
 
 
     static async getDriverBookings(driver_id) {
@@ -181,6 +242,27 @@ class Booking {
 
         return this.getBookingById(id);
     }
+
+    
+
+static async confirmBooking(id) {
+  const [result] = await pool.execute(
+    `UPDATE bookings
+     SET booking_status = 'Confirmed',
+         updated_at = CURRENT_TIMESTAMP
+     WHERE id = ?
+       AND LOWER(TRIM(booking_status)) = 'payment completed'`,
+    [id]
+  );
+
+  if (result.affectedRows === 0) {
+    return null;
+  }
+
+  return this.getBookingById(id);
+}
+
+
 
     
 static async cancelBooking(id, customerId) {
