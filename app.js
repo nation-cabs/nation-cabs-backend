@@ -10,6 +10,7 @@ import driverApplicationRoutes from "./routes/driverApplicationRoutes.js"
 import dotenv from "dotenv";
 dotenv.config();
 import hrRoutes from "./routes/hrRoutes.js";
+import paymentRoutes from "./routes/paymentRoutes.js";
 
 
 const app = express();
@@ -24,6 +25,8 @@ app.use(cors({
 }));
 app.use(express.json());
 
+app.use(express.urlencoded({ extended: false }));
+
 //============Routes=========================
 
 
@@ -35,5 +38,6 @@ app.use("/api/driver", driverRoutes);
 app.use("/api/bookings", bookingRoutes);
 app.use("/api/driver-applications", driverApplicationRoutes);
 app.use("/api/hr", hrRoutes);
+app.use("/api/payments", paymentRoutes);
 
 export default app;
