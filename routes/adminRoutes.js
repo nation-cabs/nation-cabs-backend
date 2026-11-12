@@ -1,7 +1,7 @@
 import express from "express";
 import authMiddleware from "../middleware/authMiddleware.js";
 import authorize from "../middleware/roleMiddleware.js";
-import { getAllBookings , getBookingByCustomerId, updateBookingStatus, getApprovedDrivers, assignDriverToBooking } from "../controllers/adminController.js";
+import { getAllBookings , getBookingByCustomerId, confirmBooking, getApprovedDrivers, assignDriverToBooking } from "../controllers/adminController.js";
 
 const router = express.Router();
 
@@ -16,7 +16,7 @@ router.get("/bookings", authMiddleware, authorize("admin"), getAllBookings);
 
 router.get("/bookings/:customerId", authMiddleware, authorize("admin"), getBookingByCustomerId);
 
-router.patch("/bookings/:id/status", authMiddleware, authorize("admin"), updateBookingStatus);
+router.patch( "/bookings/:id/confirm",authMiddleware,authorize("admin"), confirmBooking);
 
 //====Driver routes=======//
 
