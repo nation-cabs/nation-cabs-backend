@@ -52,50 +52,55 @@ try{
 
 }
 
-export const updateBookingStatus = async (req, res) => {
+
+
+export const confirmBooking = async (req, res) => {
+  try {
     const { id } = req.params;
-    const { booking_status = "Confirmed" } = req.body;
 
-    try {
-        console.log("ID received:", id);
+    const booking = await Booking.getBookingById(id);
 
-        // Check whether the booking exists before updating
-        const existingBooking = await Booking.getBookingById(id);
-
-        console.log("Existing booking:", existingBooking);
-
-        if (!existingBooking) {
-            return res.status(404).json({
-                message: "Booking not found",
-                searchedId: id
-            });
-        }
-
-        const updatedBookingStatus =
-            await Booking.updateBookingStatus(id, booking_status);
-
-        console.log("Updated booking:", updatedBookingStatus);
-
-        if (!updatedBookingStatus) {
-            return res.status(500).json({
-                message: "Booking update could not be verified"
-            });
-        }
-
-        return res.status(200).json({
-            message: "Booking status updated successfully",
-            booking: updatedBookingStatus
-        });
-
-    } catch (error) {
-        console.error("Error updating booking status:", error);
-
-        return res.status(500).json({
-            message: "Failed to update booking status",
-            error: error.message
-        });
+    if (!booking) {
+      return res.status(404).json({
+        success: false,
+        message: "Booking not found.",
+      });
     }
+
+    if (
+      String(booking.booking_status).trim().toLowerCase() !==
+      "payment completed"
+    ) {
+      return res.status(409).json({
+        success: false,
+        message: "Only bookings with Payment Completed status can be confirmed.",
+      });
+    }
+
+    const updatedBooking = await Booking.confirmBooking(id);
+
+    if (!updatedBooking) {
+      return res.status(409).json({
+        success: false,
+        message: "The booking status changed. Please refresh and try again.",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Booking confirmed successfully.",
+      booking: updatedBooking,
+    });
+  } catch (error) {
+    console.error("Error confirming booking:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to confirm booking.",
+    });
+  }
 };
+
 
 export const getApprovedDrivers = async (req, res) => {
 
@@ -125,52 +130,68 @@ export const getApprovedDrivers = async (req, res) => {
     }
 }
 
+
 export const assignDriverToBooking = async (req, res) => {
-    try{
+  try {
     const { id } = req.params;
     const { driver_id } = req.body;
 
     if (!driver_id) {
-        return res.status(400).json({
-            message: "Driver is not selected"
-    })
-}
-     // Check whether the booking exists before assigning a driver
-
-     const booking = await Booking.getBookingById(id);
-
-        if (!booking) {
-            return res.status(404).json({
-                message: "Booking not found"
-            });
-        }
-    
-        const approvedDrivers = await Driver.getApprovedDrivers();
-
-        const isApprovedDriver = approvedDrivers.some(driver => driver.id === driver_id);
-
-        if (!isApprovedDriver) {
-            return res.status(400).json({
-                message: "Selected driver is not approved"
-            });
-        }
-
-        const assignedDriver = await Booking.assignDriver(id, driver_id);
-
-        return res.status(200).json({
-            message: "Driver assigned to booking successfully",
-            booking: assignedDriver
-        });
-
-
- } catch (error) {
-
-        console.error("Error assigning driver to booking:", error);
-        
-        return res.status(500).json({
-            message: "Failed to assign driver to booking",
-            error: error.message
-        });
+      return res.status(400).json({
+        success: false,
+        message: "Please select a driver.",
+      });
     }
 
-}
+    const booking = await Booking.getBookingById(id);
+
+    if (!booking) {
+      return res.status(404).json({
+        success: false,
+        message: "Booking not found.",
+      });
+    }
+
+    if (String(booking.booking_status).toLowerCase() !== "confirmed") {
+      return res.status(409).json({
+        success: false,
+        message: "Drivers can only be assigned to confirmed bookings.",
+      });
+    }
+
+    const approvedDrivers = await Driver.getApprovedDrivers();
+
+    const isApprovedDriver = approvedDrivers.some(
+      (driver) => driver.id === driver_id
+    );
+
+    if (!isApprovedDriver) {
+      return res.status(400).json({
+        success: false,
+        message: "The selected driver is not an approved driver.",
+      });
+    }
+
+    const updatedBooking = await Booking.assignDriver(id, driver_id);
+
+    if (!updatedBooking) {
+      return res.status(409).json({
+        success: false,
+        message: "The booking status changed or the assignment could not be completed.",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Driver assigned successfully.",
+      booking: updatedBooking,
+    });
+  } catch (error) {
+    console.error("Error assigning driver:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to assign driver.",
+    });
+  }
+};
