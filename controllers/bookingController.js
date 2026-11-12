@@ -1,57 +1,100 @@
 
-import Booking from "../model/Booking.js"
+import Booking from "../model/Booking.js";
+import { getDrivingDistance } from "../services/openRouteService.js";
+import calculateFare from "../services/fareCalculator.js";
 
-export const createBooking = async (req, res) =>{
 
-try{
+export const createBooking = async (req, res) => {
+    try {
+        const {
+            pickup_location,
+            dropoff_location,
+            pickup_datetime,
+            passengers,
+            vehicle_type,
+            special_instructions
+        } = req.body;
 
-    const {
-        pickup_location,
-        dropoff_location,
-        pickup_datetime,
-        passengers,
-        vehicle_type,
-        special_instructions
-    } = req.body
+        // Validate required booking information
+        if (
+            !pickup_location ||
+            !dropoff_location ||
+            !pickup_datetime ||
+            !vehicle_type
+        ) {
+            return res.status(400).json({
+                message: "Please provide all required booking details."
+            });
+        }
 
-    if(
-        !pickup_location ||
-        !dropoff_location ||
-        !pickup_datetime 
-    )
-    return res.status(400).json({
-        message: " Required Pick Location, Dropoff location, or pickup time missing"
-    })
+        // Customer ID comes from the authenticated user.
+        const customer_id = req.user.id;
 
-       const customer_id = req.user.id ;
+        // Step 1: Calculate actual driving distance using ORS.
+        const distance_km = await getDrivingDistance(
+            pickup_location,
+            dropoff_location
+        );
 
-       console.log(customer_id)
+        // Step 2: Calculate fare using the server-side pricing rules.
+        const fare = calculateFare(vehicle_type, distance_km);
 
-    const booking = await Booking.createBooking({
-        customer_id,
-        pickup_location,
-        dropoff_location,
-        pickup_datetime,
-        passengers,
-        vehicle_type,
-        special_instructions
-    })
-    
-    console.log(booking);
+        // Step 3: Save booking and fare information.
+        const booking = await Booking.createBooking({
+            customer_id,
+            pickup_location,
+            dropoff_location,
+            pickup_datetime,
+            passengers,
+            vehicle_type,
+            special_instructions,
 
-    res.status(201).json({
-        message: " Booking created successfully "
-    })
+            distance_km: fare.distance_km,
+            base_fee: fare.base_fee,
+            per_km_rate: fare.per_km_rate,
+            trip_subtotal: fare.trip_subtotal,
+            booking_fee: fare.booking_fee,
+            total_fare: fare.total_fare
+        });
 
-}
-  catch(error)
-  {
-     res.status(500).json({
-        message: error.message
-    });
-  }
+        return res.status(201).json({
+            message: "Booking created successfully.",
+            booking,
+            bookingId: booking.id,
+            fare: {
+                distance_km: fare.distance_km,
+                base_fee: fare.base_fee,
+                per_km_rate: fare.per_km_rate,
+                trip_subtotal: fare.trip_subtotal,
+                booking_fee: fare.booking_fee,
+                total_fare: fare.total_fare
+            }
+        });
 
-}
+    } catch (error) {
+        console.error("Booking creation error:", error);
+
+        // Routing or external service errors
+        if (
+            error.message.includes("address") ||
+            error.message.includes("route") ||
+            error.message.includes("distance") ||
+            error.message.includes("HEIGIT_API_KEY") ||
+            error.message.includes("API")
+        ) {
+            return res.status(502).json({
+                message: "We could not calculate your journey distance. Please check your pickup and drop-off addresses and try again."
+            });
+        }
+
+        return res.status(500).json({
+            message: "Unable to create booking.",
+            error: error.message
+        });
+    }
+};
+
+
 
 export const getBookings = async (req, res) => {
      try { 
@@ -123,3 +166,4 @@ export const cancelCustomerBooking = async (req, res) => {
     });
   }
 };
+
