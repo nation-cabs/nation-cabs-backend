@@ -1,5 +1,6 @@
 import Booking from '../model/Booking.js';
 import Driver from '../model/Driver.js';
+import Payment from "../model/Payment.js";
 
 export const getAllBookings = async (req, res) => {
     try {
@@ -194,4 +195,28 @@ export const assignDriverToBooking = async (req, res) => {
       message: "Failed to assign driver.",
     });
   }
+};
+
+// Get all successful payment records for the admin dashboard
+
+export const getSuccessfulPayments = async (req, res) => {
+    try {
+        const payments = await Payment.getSuccessfulPayments();
+
+        const summary = await Payment.getSuccessfulPaymentSummary();
+
+        return res.status(200).json({
+            success: true,
+            summary,
+            payments
+        });
+
+    } catch (error) {
+        console.error("Fetch successful payments error:", error);
+
+        return res.status(500).json({
+            success: false,
+            message: "Failed to retrieve successful payment records."
+        });
+    }
 };
