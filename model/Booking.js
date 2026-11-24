@@ -283,6 +283,87 @@ static async cancelBooking(id, customerId) {
   return this.getBookingById(id);
 }
 
+
+  // Retrieve active trips assigned to a specific driver.
+  static async getDriverActiveTrips(driverUserId) {
+    const [rows] = await pool.execute(
+      `SELECT *
+       FROM bookings
+       WHERE driver_id = ?
+         AND LOWER(TRIM(booking_status))
+             IN ('driver assigned', 'accepted', 'in progress')
+       ORDER BY pickup_datetime ASC`,
+      [driverUserId]
+    );
+
+    return rows;
+  }
+
+  // Accept a booking only if it is assigned to this driver.
+  static async acceptDriverBooking(bookingId, driverUserId) {
+    const [result] = await pool.execute(
+      `UPDATE bookings
+       SET booking_status = 'Accepted',
+           updated_at = CURRENT_TIMESTAMP
+       WHERE id = ?
+         AND driver_id = ?
+         AND LOWER(TRIM(booking_status)) = 'driver assigned'`,
+      [bookingId, driverUserId]
+    );
+
+    if (result.affectedRows === 0) return null;
+
+    return this.getBookingById(bookingId);
+  }
+
+  // Only allow valid status transitions for the assigned driver.
+  static async updateDriverTripStatus(
+    bookingId,
+    driverUserId,
+    newStatus
+  ) {
+    const transitions = {
+      "In Progress": "accepted",
+      "Completed": "in progress"
+    };
+
+    const previousStatus = transitions[newStatus];
+
+    if (!previousStatus) {
+      throw new Error("Invalid driver trip status.");
+    }
+
+    const [result] = await pool.execute(
+      `UPDATE bookings
+       SET booking_status = ?,
+           updated_at = CURRENT_TIMESTAMP
+       WHERE id = ?
+         AND driver_id = ?
+         AND LOWER(TRIM(booking_status)) = ?`,
+      [newStatus, bookingId, driverUserId, previousStatus]
+    );
+
+    if (result.affectedRows === 0) return null;
+
+    return this.getBookingById(bookingId);
+  }
+
+  // Retrieve completed and cancelled trips for this driver.
+  static async getDriverTripHistory(driverUserId) {
+    const [rows] = await pool.execute(
+      `SELECT *
+       FROM bookings
+       WHERE driver_id = ?
+         AND LOWER(TRIM(booking_status))
+             IN ('completed', 'cancelled')
+       ORDER BY pickup_datetime DESC`,
+      [driverUserId]
+    );
+
+    return rows;
+  }
+
+
 }
 
 export default Booking;
