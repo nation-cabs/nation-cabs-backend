@@ -108,8 +108,8 @@ export const createApplication = async (req, res) => {
             "proof-of-address"
         );
 
-        const driverProfile = await uploadFile(
-            req.files?.driverProfile?.[0],
+        const profilePhoto = await uploadFile(
+            req.files?.profilePhoto?.[0],
             "profile-photos"
         );
 
@@ -117,10 +117,6 @@ export const createApplication = async (req, res) => {
     req.files?.cv?.[0],
     "cvs"
 );
-
-console.log("CV FILE:", req.files?.cv?.[0]);
-console.log("CV DOCUMENT PATH:", cvDocument);
-
         // ========================================
         // CREATE DATABASE RECORD
         // ========================================
@@ -173,7 +169,7 @@ console.log("CV DOCUMENT PATH:", cvDocument);
 
             proof_of_address: proofOfAddress,
 
-            profile_photo: driverProfile,
+            profile_photo: profilePhoto,
             
             cv_document: cvDocument,
 
