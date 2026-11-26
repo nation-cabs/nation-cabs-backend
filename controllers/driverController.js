@@ -1,4 +1,3 @@
-
 import Driver from "../model/Driver.js";
 import Booking from "../model/Booking.js";
 
