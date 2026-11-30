@@ -166,4 +166,3 @@ export const cancelCustomerBooking = async (req, res) => {
     });
   }
 };
-
