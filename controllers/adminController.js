@@ -220,3 +220,33 @@ export const getSuccessfulPayments = async (req, res) => {
         });
     }
 };
+
+export const cancelBookingByAdmin = async (req, res) => {
+    try {
+        const { id } = req.params;
+
+        const updatedBooking = await Booking.cancelBookingByAdmin(id);
+
+        if (!updatedBooking) {
+            return res.status(409).json({
+                success: false,
+                message:
+                    "This booking cannot be cancelled. It may not exist or its current status may not allow cancellation."
+            });
+        }
+
+        return res.status(200).json({
+            success: true,
+            message: "Booking cancelled successfully by admin.",
+            booking: updatedBooking
+        });
+
+    } catch (error) {
+        console.error("Admin booking cancellation error:", error);
+
+        return res.status(500).json({
+            success: false,
+            message: "Failed to cancel booking."
+        });
+    }
+};
