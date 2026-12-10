@@ -1,3 +1,4 @@
+
 import { randomUUID } from "crypto";
 import { isIP } from "net";
 
@@ -14,13 +15,6 @@ import {
 // PAYFAST IP VERIFICATION
 // =====================================================
 
-// Configure verified PayFast IPv4 CIDR ranges in .env.
-// Example:
-// PAYFAST_IP_RANGES=197.97.145.144/28,41.74.179.192/27
-//
-// Do not enable IP verification until you have confirmed
-// the current official ranges with PayFast.
-
 const PAYFAST_IP_RANGES = (
     process.env.PAYFAST_IP_RANGES || ""
 )
@@ -28,8 +22,6 @@ const PAYFAST_IP_RANGES = (
     .map((range) => range.trim())
     .filter(Boolean);
 
-
-// Convert IPv4 address to a number
 const ipv4ToNumber = (ip) => {
     return ip.split(".").reduce(
         (result, octet) =>
@@ -38,11 +30,8 @@ const ipv4ToNumber = (ip) => {
     );
 };
 
-
-// Check whether an IP belongs to a CIDR range
 const ipMatchesRange = (ip, range) => {
     const [network, prefix] = range.split("/");
-
     const bits = Number(prefix);
 
     if (
@@ -58,17 +47,12 @@ const ipMatchesRange = (ip, range) => {
         ? 0
         : (0xFFFFFFFF << (32 - bits)) >>> 0;
 
-    const ipNumber = ipv4ToNumber(ip);
-    const networkNumber = ipv4ToNumber(network);
-
     return (
-        ((ipNumber & mask) >>> 0) ===
-        ((networkNumber & mask) >>> 0)
+        ((ipv4ToNumber(ip) & mask) >>> 0) ===
+        ((ipv4ToNumber(network) & mask) >>> 0)
     );
 };
 
-
-// Verify the notification source IP
 const isValidPayFastIP = (ip) => {
     if (!ip) return false;
 
@@ -83,13 +67,11 @@ const isValidPayFastIP = (ip) => {
     );
 };
 
-
 // =====================================================
 // PAYFAST SERVER VALIDATION
 // =====================================================
 
 const validateWithPayFast = async (paymentData) => {
-
     const validationData = Object.fromEntries(
         Object.entries(paymentData).filter(
             ([key]) => key !== "signature"
@@ -102,32 +84,29 @@ const validateWithPayFast = async (paymentData) => {
         PAYFAST_CONFIG.validationUrl,
         {
             method: "POST",
-
             headers: {
-                "Content-Type":
-                    "application/x-www-form-urlencoded"
+                "Content-Type": "application/x-www-form-urlencoded"
             },
-
             body
         }
     );
 
     if (!response.ok) {
         throw new Error(
-            "PayFast validation request failed."
+            `PayFast validation request failed with HTTP ${response.status}.`
         );
     }
 
     const result = (await response.text()).trim();
 
+    console.log("PayFast validation response:", result);
+
     return result === "VALID";
 };
-
 
 // =====================================================
 // CREATE PAYFAST PAYMENT
 // =====================================================
-
 
 export const createPayFastPayment = async (req, res) => {
     let connection;
@@ -150,7 +129,6 @@ export const createPayFastPayment = async (req, res) => {
         await connection.beginTransaction();
         transactionStarted = true;
 
-        // 1. Retrieve and lock the booking
         const [bookings] = await connection.execute(
             `SELECT
                 b.id,
@@ -202,7 +180,7 @@ export const createPayFastPayment = async (req, res) => {
             });
         }
 
-        // 2. Check whether booking has already been paid
+        // Check whether booking has already been paid.
         const [completedPayments] = await connection.execute(
             `SELECT id
              FROM payments
@@ -221,7 +199,7 @@ export const createPayFastPayment = async (req, res) => {
             });
         }
 
-        // 3. Look for an existing pending PayFast payment
+        // Find an existing pending PayFast payment.
         const [pendingPayments] = await connection.execute(
             `SELECT id, amount
              FROM payments
@@ -242,17 +220,13 @@ export const createPayFastPayment = async (req, res) => {
             Math.round(Number(pendingPayments[0].amount) * 100) ===
                 currentAmountCents
         ) {
-            // Reuse the existing pending payment
             paymentId = pendingPayments[0].id;
 
             console.log(
                 "Reusing existing pending PayFast payment:",
                 paymentId
             );
-
         } else {
-            // 4. Create a new payment if none exists
-            // or the booking fare has changed
             paymentId = randomUUID();
 
             await connection.execute(
@@ -281,13 +255,10 @@ export const createPayFastPayment = async (req, res) => {
         await connection.commit();
         transactionStarted = false;
 
-        // 5. Prepare PayFast checkout data
         const paymentData = {
-            merchant_id:
-                PAYFAST_CONFIG.merchantId,
+            merchant_id: PAYFAST_CONFIG.merchantId,
 
-            merchant_key:
-                PAYFAST_CONFIG.merchantKey,
+            merchant_key: PAYFAST_CONFIG.merchantKey,
 
             return_url:
                 `${PAYFAST_CONFIG.frontendUrl}/payment/success?bookingId=${encodeURIComponent(bookingId)}`,
@@ -298,20 +269,13 @@ export const createPayFastPayment = async (req, res) => {
             notify_url:
                 `${PAYFAST_CONFIG.backendUrl}/api/payments/notify`,
 
-            name_first:
-                booking.first_name || "",
+            name_first: booking.first_name || "",
+            name_last: booking.last_name || "",
+            email_address: booking.email,
 
-            name_last:
-                booking.last_name || "",
+            m_payment_id: paymentId,
 
-            email_address:
-                booking.email,
-
-            m_payment_id:
-                paymentId,
-
-            amount:
-                amount.toFixed(2),
+            amount: amount.toFixed(2),
 
             item_name:
                 `Nation Cabs Booking ${booking.id}`.substring(0, 100),
@@ -320,18 +284,13 @@ export const createPayFastPayment = async (req, res) => {
                 "Nation Cabs ride booking payment"
         };
 
-        // 6. Generate PayFast signature
         const signature =
             generatePayFastSignature(paymentData);
 
         return res.status(200).json({
             message: "PayFast payment request created successfully.",
-
             paymentId,
-
-            paymentUrl:
-                PAYFAST_CONFIG.processUrl,
-
+            paymentUrl: PAYFAST_CONFIG.processUrl,
             paymentData: {
                 ...paymentData,
                 signature
@@ -343,10 +302,7 @@ export const createPayFastPayment = async (req, res) => {
             await connection.rollback();
         }
 
-        console.error(
-            "Create PayFast payment error:",
-            error
-        );
+        console.error("Create PayFast payment error:", error);
 
         return res.status(500).json({
             message: "Unable to create payment request."
@@ -359,16 +315,20 @@ export const createPayFastPayment = async (req, res) => {
     }
 };
 
-
 // =====================================================
 // PAYFAST ITN NOTIFICATION
 // =====================================================
 
 export const handlePayFastITN = async (req, res) => {
-
     let connection;
 
     try {
+        // Diagnostic logs
+        console.log("\n========== PAYFAST ITN RECEIVED ==========");
+        console.log("Received payment ID:", req.body?.m_payment_id);
+        console.log("Received payment status:", req.body?.payment_status);
+        console.log("PayFast reference:", req.body?.pf_payment_id);
+        console.log("Received amount:", req.body?.amount_gross);
 
         const paymentData = req.body;
 
@@ -378,6 +338,8 @@ export const handlePayFastITN = async (req, res) => {
             typeof paymentData !== "object" ||
             Array.isArray(paymentData)
         ) {
+            console.error("ITN rejected: invalid notification body.");
+
             return res.status(400).send(
                 "Invalid notification data."
             );
@@ -392,7 +354,6 @@ export const handlePayFastITN = async (req, res) => {
             signature
         } = paymentData;
 
-
         // 2. Validate required fields
         if (
             !merchant_id ||
@@ -402,46 +363,55 @@ export const handlePayFastITN = async (req, res) => {
             !amount_gross ||
             !signature
         ) {
+            console.error("ITN rejected: missing required fields.");
+
             return res.status(400).send(
                 "Missing required fields."
             );
         }
-
 
         // 3. Verify merchant ID
         if (
             String(merchant_id) !==
             String(PAYFAST_CONFIG.merchantId)
         ) {
+            console.error("ITN rejected: invalid merchant ID.");
+
             return res.status(400).send(
                 "Invalid merchant."
             );
         }
 
+        console.log("Merchant ID verified.");
 
         // 4. Verify signature
+        const signatureValid =
+            verifyPayFastITNSignature(paymentData);
 
-       if (!verifyPayFastITNSignature(paymentData)) {
+        console.log(
+            "PayFast ITN signature verification:",
+            signatureValid
+        );
 
-    console.error("PayFast ITN signature mismatch:", {
-        fields: Object.keys(paymentData),
-        signaturePosition: Object.keys(paymentData).indexOf("signature"),
-        passphraseConfigured: Boolean(PAYFAST_CONFIG.passphrase)
-    });
+        if (!signatureValid) {
+            console.error("PayFast ITN signature mismatch:", {
+                fields: Object.keys(paymentData),
+                signaturePosition:
+                    Object.keys(paymentData).indexOf("signature"),
+                passphraseConfigured:
+                    Boolean(PAYFAST_CONFIG.passphrase)
+            });
 
-    return res.status(400).send(
-        "Invalid signature."
-    );
-}
+            return res.status(400).send(
+                "Invalid signature."
+            );
+        }
 
-
-        // 5. Verify source IP if ranges are configured
+        // 5. Verify source IP if ranges are configured.
         if (PAYFAST_IP_RANGES.length > 0) {
-
             const sourceIP = req.ip;
 
             if (!isValidPayFastIP(sourceIP)) {
-
                 console.error(
                     "Rejected PayFast ITN IP:",
                     sourceIP
@@ -451,10 +421,11 @@ export const handlePayFastITN = async (req, res) => {
                     "Unrecognised source IP."
                 );
             }
+
+            console.log("PayFast source IP verified.");
         }
 
-
-        // 6. Retrieve payment record
+        // 6. Retrieve payment record.
         const [payments] = await pool.execute(
             `SELECT
                 p.id,
@@ -463,20 +434,20 @@ export const handlePayFastITN = async (req, res) => {
                 p.payment_status,
                 p.provider_capture_id,
                 b.booking_status
-
              FROM payments p
-
-             INNER JOIN bookings b
-                ON b.id = p.booking_id
-
+             INNER JOIN bookings b ON b.id = p.booking_id
              WHERE p.id = ?
                AND p.provider = 'PayFast'
-
              LIMIT 1`,
             [m_payment_id]
         );
 
         if (payments.length === 0) {
+            console.error(
+                "ITN rejected: payment record not found:",
+                m_payment_id
+            );
+
             return res.status(404).send(
                 "Payment not found."
             );
@@ -484,8 +455,7 @@ export const handlePayFastITN = async (req, res) => {
 
         const payment = payments[0];
 
-
-        // 7. Verify payment amount
+        // 7. Verify payment amount.
         const expectedAmount = Math.round(
             Number(payment.amount) * 100
         );
@@ -494,29 +464,30 @@ export const handlePayFastITN = async (req, res) => {
             Number(amount_gross) * 100
         );
 
+        console.log("Expected amount in cents:", expectedAmount);
+        console.log("Received amount in cents:", receivedAmount);
+
         if (
             !Number.isFinite(receivedAmount) ||
             receivedAmount !== expectedAmount
         ) {
-
-            console.error(
-                "PayFast amount mismatch:",
-                {
-                    paymentId: m_payment_id,
-                    expectedAmount,
-                    receivedAmount
-                }
-            );
+            console.error("PayFast amount mismatch.");
 
             return res.status(400).send(
                 "Payment amount mismatch."
             );
         }
 
+        console.log("Payment amount verified.");
 
-        // 8. Verify notification directly with PayFast
+        // 8. Verify notification directly with PayFast.
         const isValidNotification =
             await validateWithPayFast(paymentData);
+
+        console.log(
+            "PayFast server validation result:",
+            isValidNotification
+        );
 
         if (!isValidNotification) {
             return res.status(400).send(
@@ -524,17 +495,19 @@ export const handlePayFastITN = async (req, res) => {
             );
         }
 
+        console.log("PayFast notification successfully validated.");
 
-        // 9. Handle non-completed payments
+        // 9. Handle non-completed payments.
         if (payment_status !== "COMPLETE") {
+            console.log(
+                "PayFast payment is not complete:",
+                payment_status
+            );
 
             if (payment_status === "CANCELLED") {
-
                 await pool.execute(
                     `UPDATE payments
-
                      SET payment_status = 'Cancelled'
-
                      WHERE id = ?
                        AND payment_status = 'Payment Pending'`,
                     [m_payment_id]
@@ -542,12 +515,9 @@ export const handlePayFastITN = async (req, res) => {
             }
 
             if (payment_status === "FAILED") {
-
                 await pool.execute(
                     `UPDATE payments
-
                      SET payment_status = 'Failed'
-
                      WHERE id = ?
                        AND payment_status = 'Payment Pending'`,
                     [m_payment_id]
@@ -559,34 +529,26 @@ export const handlePayFastITN = async (req, res) => {
             );
         }
 
-
-        // 10. Start database transaction
+        // 10. Start database transaction.
         connection = await pool.getConnection();
 
         await connection.beginTransaction();
 
-
-        // Lock payment and booking rows
+        // Lock payment and booking rows.
         const [lockedPayments] = await connection.execute(
             `SELECT
                 p.id,
                 p.payment_status,
                 p.provider_capture_id,
                 b.booking_status
-
              FROM payments p
-
-             INNER JOIN bookings b
-                ON b.id = p.booking_id
-
+             INNER JOIN bookings b ON b.id = p.booking_id
              WHERE p.id = ?
-
              FOR UPDATE`,
             [m_payment_id]
         );
 
         if (lockedPayments.length === 0) {
-
             await connection.rollback();
 
             return res.status(404).send(
@@ -596,44 +558,42 @@ export const handlePayFastITN = async (req, res) => {
 
         const lockedPayment = lockedPayments[0];
 
-
-        // 11. Prevent duplicate ITN processing
+        // 11. Prevent duplicate ITN processing.
         if (
-            lockedPayment.payment_status ===
-            "Payment completed"
+            lockedPayment.payment_status === "Payment completed"
         ) {
-
             await connection.commit();
+
+            console.log(
+                "Payment already processed:",
+                m_payment_id
+            );
 
             return res.status(200).send(
                 "Payment already processed."
             );
         }
 
-
-        // 12. Check capture reference
+        // 12. Check capture reference.
         if (
             lockedPayment.provider_capture_id &&
-            lockedPayment.provider_capture_id !==
-            String(pf_payment_id)
+            lockedPayment.provider_capture_id !== String(pf_payment_id)
         ) {
-
             await connection.rollback();
+
+            console.error("Payment reference conflict.");
 
             return res.status(409).send(
                 "Payment reference conflict."
             );
         }
 
-
-        // 13. Update payment record
+        // 13. Update payment record.
         const [updateResult] = await connection.execute(
             `UPDATE payments
-
              SET payment_status = 'Payment completed',
                  provider_capture_id = ?,
                  paid_at = NOW()
-
              WHERE id = ?
                AND payment_status = 'Payment Pending'`,
             [
@@ -643,30 +603,39 @@ export const handlePayFastITN = async (req, res) => {
         );
 
         if (updateResult.affectedRows !== 1) {
-
             await connection.rollback();
+
+            console.error(
+                "Payment status update failed:",
+                m_payment_id
+            );
 
             return res.status(409).send(
                 "Payment status conflict."
             );
         }
 
+        console.log(
+            "Payment database status updated to Payment completed."
+        );
 
-        // 14. Confirm booking only if it is still pending
+        // 14. Confirm booking only if it is still pending.
         if (
             String(lockedPayment.booking_status)
                 .trim()
                 .toLowerCase() === "pending"
         ) {
-
             await connection.execute(
                 `UPDATE bookings
-
                  SET booking_status = 'Confirmed'
-
                  WHERE id = ?
                    AND LOWER(TRIM(booking_status)) = 'pending'`,
                 [payment.booking_id]
+            );
+
+            console.log(
+                "Booking confirmed:",
+                payment.booking_id
             );
 
         } else if (
@@ -674,19 +643,17 @@ export const handlePayFastITN = async (req, res) => {
                 .trim()
                 .toLowerCase() === "cancelled"
         ) {
-
             console.error(
                 "Payment received for cancelled booking:",
                 payment.booking_id
             );
         }
 
-
-        // 15. Commit transaction
+        // 15. Commit transaction.
         await connection.commit();
 
         console.log(
-            "PayFast payment successfully verified:",
+            "========== PAYFAST PAYMENT SUCCESSFULLY VERIFIED ==========",
             m_payment_id
         );
 
@@ -695,7 +662,6 @@ export const handlePayFastITN = async (req, res) => {
         );
 
     } catch (error) {
-
         if (connection) {
             try {
                 await connection.rollback();
@@ -717,13 +683,15 @@ export const handlePayFastITN = async (req, res) => {
         );
 
     } finally {
-
         if (connection) {
             connection.release();
         }
     }
 };
 
+// =====================================================
+// GET PAYMENT STATUS
+// =====================================================
 
 export const getPaymentStatus = async (req, res) => {
     try {
@@ -746,8 +714,7 @@ export const getPaymentStatus = async (req, res) => {
                 p.currency,
                 p.paid_at
              FROM bookings b
-             LEFT JOIN payments p
-                ON p.booking_id = b.id
+             LEFT JOIN payments p ON p.booking_id = b.id
              WHERE b.id = ?
                AND b.customer_id = ?
              ORDER BY
